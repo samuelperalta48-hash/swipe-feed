@@ -1,25 +1,23 @@
 # Swipe Feed
 
-A TikTok-style vertical feed for Android that shows free videos and photos from [Pexels](https://www.pexels.com).
+A TikTok-style vertical feed for Android with free videos and photos from
+[Wikimedia Commons](https://commons.wikimedia.org). No account, no API key.
 
-- **Videos** button: only vertical (portrait) videos, autoplay, loop, tap to pause, mute button, progress bar.
-- **Images** button: only images (portrait), tap to switch between filling the screen and showing the whole photo.
-- Full-screen swipe up/down, endless loading, pull down at the top to refresh.
-- Search (magnifier, top left), or the default "Mix" of topics.
-- Dark UI. Every item credits its creator and links to Pexels.
+- **Videos** button: Commons videos (vertical ones first), autoplay, loop, tap to pause, mute, progress bar.
+- **Images** button: Commons photos (portrait first), tap to switch between fill and whole photo.
+- Full-screen swipe up/down, endless loading, pull down at the top to refresh, search.
+- **Offline:** Settings > Save a batch now downloads videos and images to the phone (Wi-Fi only by default,
+  and a fresh batch when the app opens on Wi-Fi, at most twice a day). With no connection the feed switches to
+  the saved items by itself; the cloud button at the top shows saved items on purpose.
+- Every item shows its author and license and links to its Commons page.
+- Sends a descriptive User-Agent, as Wikimedia's API policy asks.
 
 ## Install on the phone
 
-1. Open the latest release on this repo, download `SwipeFeed.apk` on the phone.
+1. Open the latest release on this repo and download `SwipeFeed.apk` on the phone.
 2. Open it. If Android asks, allow installs from your browser or Files app, then tap Install.
-3. Open Swipe Feed. Settings opens the first time: paste your Pexels API key and tap **Save key**.
 
 Every build is signed with the same key (`signing/swipefeed.keystore`), so new builds install over the old one.
-
-## Pexels API key
-
-Free: sign up at https://www.pexels.com/api/ and request a key. The key is saved only on the phone
-(AsyncStorage). It is never in this repo.
 
 ## Project layout
 
@@ -28,15 +26,17 @@ App.js                         app shell: mode state, feeds, top bar, sheets
 index.js                       entry point
 app.json / app.config.js       Expo config (package org.samuel.swipefeed; versionCode = build number)
 plugins/withReleaseSigning.js  config plugin that signs release builds with signing/swipefeed.keystore
-src/api/pexels.js              Pexels API service (videos + photos, portrait filter, best MP4 pick)
-src/storage/settings.js        API key + mute setting on the phone
+src/api/commons.js             Wikimedia Commons API service (videos, images, credits, stream pick)
+src/storage/offline.js         offline library: downloads a batch + manifest with credits
+src/storage/settings.js        settings on the phone
 src/components/Feed.js         vertical paging feed (FlatList), paging, endless loading
 src/components/VideoCard.js    full-screen video page (expo-video)
 src/components/ImageCard.js    full-screen image page (expo-image)
-src/components/Attribution.js  "Video by / Photo by ... on Pexels" credit with links
-src/components/TopBar.js       Videos / Images buttons, search, settings
+src/components/Attribution.js  author, license and Commons link on each item
+src/components/TopBar.js       Videos / Images buttons, search, saved toggle, settings
+scripts/smoke-commons.mjs      build-time check that Commons returns items
 src/components/SearchSheet.js  search box + topic chips
-src/components/SettingsScreen.js  paste / test / remove API key
+src/components/SettingsScreen.js  offline batch, Wi-Fi only, counts, about
 src/theme.js                   colors
 .github/workflows/build.yml    builds the APK on GitHub and publishes a release
 ```

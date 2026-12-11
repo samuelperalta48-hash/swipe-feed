@@ -2,20 +2,23 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Image } from 'expo-image';
 import Attribution from './Attribution';
+import { HEADERS } from '../api/commons';
+
+const src = (uri) => (/^https?:/.test(uri || '') ? { uri, headers: HEADERS } : { uri });
 import { colors } from '../theme';
 
 // One full-screen image page. Tap to switch between "fill the screen" and "show the whole photo".
 export default function ImageCard({ item, width, height, bottomInset }) {
   const [fit, setFit] = useState('cover');
   return (
-    <View style={{ width, height, backgroundColor: item.color || colors.bg }}>
+    <View style={{ width, height, backgroundColor: colors.bg }}>
       {fit === 'contain' ? (
-        <Image source={{ uri: item.thumb }} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={30} />
+        <Image source={src(item.thumb)} style={StyleSheet.absoluteFill} contentFit="cover" blurRadius={30} />
       ) : null}
       <Pressable style={StyleSheet.absoluteFill} onPress={() => setFit((f) => (f === 'cover' ? 'contain' : 'cover'))}>
         <Image
-          source={{ uri: item.uri }}
-          placeholder={item.thumb ? { uri: item.thumb } : undefined}
+          source={src(item.uri)}
+          
           style={StyleSheet.absoluteFill}
           contentFit={fit}
           transition={200}

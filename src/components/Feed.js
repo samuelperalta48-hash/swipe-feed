@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, AppState, FlatList, Pressable, StyleSheet, Text, View } from 'react-native';
-import { DEFAULT_TOPICS, fetchPhotos, fetchVideos } from '../api/pexels';
+import { DEFAULT_TOPICS, fetchImages, fetchVideos } from '../api/commons';
 import VideoCard from './VideoCard';
 import ImageCard from './ImageCard';
 import { colors } from '../theme';
@@ -17,33 +17,27 @@ function shuffle(list) {
 // Where the next page comes from. With a search, it pages through that search.
 // Without one, it rotates through a shuffled mix of topics for variety.
 function makeCursor(query) {
-  if (query) return { kind: 'search', query, page: 1, done: false };
-  return { kind: 'mix', topics: shuffle(DEFAULT_TOPICS), index: 0, page: 1, exhausted: new Set() };
+  if (query) return { kind: 'search', topics: [query], index: 0, offsets: {}, exhausted: new Set() };
+  return { kind: 'mix', topics: shuffle(DEFAULT_TOPICS), index: 0, offsets: {}, exhausted: new Set() };
 }
 
 function nextRequest(cursor) {
-  if (cursor.kind === 'search') return cursor.done ? null : { query: cursor.query, page: cursor.page };
   const n = cursor.topics.length;
   for (let tries = 0; tries < n; tries++) {
     const topic = cursor.topics[cursor.index % n];
-    if (!cursor.exhausted.has(topic)) return { query: topic, page: cursor.page };
-    advance(cursor);
+    if (!cursor.exhausted.has(topic)) return { query: topic, offset: cursor.offsets[topic] || 0 };
+    cursor.index += 1;
   }
   return null;
 }
 
-function advance(cursor, hasMore = true, topic) {
-  if (cursor.kind === 'search') {
-    cursor.page += 1;
-    if (!hasMore) cursor.done = true;
-    return;
-  }
-  if (!hasMore && topic) cursor.exhausted.add(topic);
+function advance(cursor, topic, nextOffset) {
+  if (nextOffset) cursor.offsets[topic] = nextOffset;
+  else cursor.exhausted.add(topic);
   cursor.index += 1;
-  if (cursor.index % cursor.topics.length === 0) cursor.page += 1;
 }
 
-export default function Feed({ mode, apiKey, query, visible, muted, onToggleMute, onOpenSettings, bottomInset }) {
+export default function Feed({ mode, saved, savedItems, query, visible, muted, onToggleMute, onOpenSettings, bottomInset }) {
   const [size, setSize] = useState(null);
   const [items, setItems] = useState([]);
   const [current, setCurrent] = useState(0);
@@ -56,6 +50,7 @@ export default function Feed({ mode, apiKey, query, visible, muted, onToggleMute
   const loadingRef = useRef(false);
   const genRef = useRef(0);
   const listRef = useRef(null);
+  const roundRef = useRef(0);
 
   useEffect(() => {
     const sub = AppState.addEventListener('change', (s) => setAppActive(s === 'active'));
@@ -63,27 +58,34 @@ export default function Feed({ mode, apiKey, query, visible, muted, onToggleMute
   }, []);
 
   const loadMore = useCallback(async (minNew = 3) => {
-    if (loadingRef.current || !apiKey) return;
+    if (loadingRef.current) return;
+    if (saved) {
+      // Offline: loop the saved items in a fresh shuffled order each round.
+      const pool = savedItems || [];
+      if (!pool.length) return;
+      const round = (roundRef.current += 1);
+      setItems((prev) => [...prev, ...shuffle(pool).map((it) => ({ ...it, key: `${it.key}_r${round}` }))]);
+      return;
+    }
     loadingRef.current = true;
     setLoading(true);
     setError(null);
     const gen = genRef.current;
-    const fetcher = mode === 'video' ? fetchVideos : fetchPhotos;
+    const fetcher = mode === 'video' ? fetchVideos : fetchImages;
     let added = 0;
     try {
-      // Keep fetching until a few new items arrive (some pages can be thin after filtering).
-      for (let round = 0; round < 4 && added < minNew; round++) {
+      // Keep fetching until a few new items arrive (some pages are thin after filtering).
+      for (let round = 0; round < 5 && added < minNew; round++) {
         const req = nextRequest(cursorRef.current);
         if (!req) break;
-        const { items: got, hasMore } = await fetcher({ apiKey, query: req.query, page: req.page });
+        const { items: got, nextOffset } = await fetcher({ query: req.query, offset: req.offset });
         if (gen !== genRef.current) return;
-        advance(cursorRef.current, hasMore, req.query);
+        advance(cursorRef.current, req.query, nextOffset);
         const fresh = got.filter((it) => !seenRef.current.has(it.key));
         fresh.forEach((it) => seenRef.current.add(it.key));
-        const batch = cursorRef.current.kind === 'mix' ? shuffle(fresh) : fresh;
-        if (batch.length) {
-          added += batch.length;
-          setItems((prev) => [...prev, ...batch]);
+        if (fresh.length) {
+          added += fresh.length;
+          setItems((prev) => [...prev, ...fresh]);
         }
       }
     } catch (e) {
@@ -94,7 +96,7 @@ export default function Feed({ mode, apiKey, query, visible, muted, onToggleMute
         setLoading(false);
       }
     }
-  }, [apiKey, mode]);
+  }, [mode, saved, savedItems]);
 
   // Start over when the key or the search changes.
   useEffect(() => {
@@ -105,9 +107,10 @@ export default function Feed({ mode, apiKey, query, visible, muted, onToggleMute
     setItems([]);
     setCurrent(0);
     setError(null);
+    roundRef.current = 0;
     listRef.current?.scrollToOffset?.({ offset: 0, animated: false });
-    if (apiKey) loadMore(5);
-  }, [apiKey, query, loadMore]);
+    loadMore(5);
+  }, [query, loadMore]);
 
   const onViewableItemsChanged = useRef(({ viewableItems }) => {
     if (viewableItems.length && viewableItems[0].index != null) setCurrent(viewableItems[0].index);
@@ -127,6 +130,7 @@ export default function Feed({ mode, apiKey, query, visible, muted, onToggleMute
     setItems([]);
     setCurrent(0);
     setError(null);
+    roundRef.current = 0;
     loadMore(5);
   }, [query, loadMore]);
 
@@ -181,10 +185,10 @@ export default function Feed({ mode, apiKey, query, visible, muted, onToggleMute
         />
       ) : null}
 
-      {!apiKey ? (
+      {saved && !(savedItems && savedItems.length) ? (
         <Message
-          title="Add your Pexels API key"
-          body="It's free. Open Settings, paste your key once, and the feed starts."
+          title={`No saved ${word} yet`}
+          body="Connect to Wi-Fi, open Settings and tap Save a batch now. Then you can swipe here with no connection."
           action="Open Settings"
           onPress={onOpenSettings}
         />
@@ -192,12 +196,12 @@ export default function Feed({ mode, apiKey, query, visible, muted, onToggleMute
         <Message
           title={`Couldn't load ${word}`}
           body={error.message}
-          action={error.status === 401 || error.status === 403 ? 'Open Settings' : 'Try again'}
-          onPress={error.status === 401 || error.status === 403 ? onOpenSettings : refresh}
+          action="Try again"
+          onPress={refresh}
         />
       ) : loading && items.length === 0 ? (
         <View style={styles.center}><ActivityIndicator size="large" color={colors.text} /></View>
-      ) : !loading && items.length === 0 ? (
+      ) : !loading && !saved && items.length === 0 ? (
         <Message title={`No ${word} found`} body="Try a different search." action="Reload" onPress={refresh} />
       ) : null}
 

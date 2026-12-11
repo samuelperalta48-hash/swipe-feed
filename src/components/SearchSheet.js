@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { DEFAULT_TOPICS } from '../api/pexels';
+import { DEFAULT_TOPICS } from '../api/commons';
 import { colors } from '../theme';
 
 export default function SearchSheet({ visible, initial, onClose, onSubmit }) {
@@ -15,14 +15,14 @@ export default function SearchSheet({ visible, initial, onClose, onSubmit }) {
       <Pressable style={styles.backdrop} onPress={onClose} />
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.sheet}>
-          <Text style={styles.title}>Search Pexels</Text>
+          <Text style={styles.title}>Search Wikimedia Commons</Text>
           <View style={styles.inputRow}>
             <Ionicons name="search" size={18} color={colors.textDim} />
             <TextInput
               style={styles.input}
               value={text}
               onChangeText={setText}
-              placeholder="e.g. waves, skateboarding, coffee"
+              placeholder="e.g. waves, birds, fireworks"
               placeholderTextColor={colors.textDim}
               autoFocus
               returnKeyType="search"

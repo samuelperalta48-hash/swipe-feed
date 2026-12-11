@@ -24,6 +24,8 @@ jobs:
           java-version: '17'
       - name: Install packages
         run: npm ci
+      - name: Check Wikimedia Commons service
+        run: node scripts/smoke-commons.mjs
       - name: Generate Android project (expo prebuild)
         run: npx expo prebuild --platform android --no-install
       - name: Build release APK

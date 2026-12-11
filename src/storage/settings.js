@@ -1,24 +1,26 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-// The Pexels API key lives only on this phone. It is never in the code or the repo.
-const KEY_API = 'pexels.apiKey';
-const KEY_MUTED = 'feed.muted';
+const KEY = 'swipefeed.settings';
 
-export async function loadApiKey() {
-  return (await AsyncStorage.getItem(KEY_API)) || '';
+export const DEFAULT_SETTINGS = {
+  muted: false,
+  savedOnly: false,       // show only saved items, even when online
+  wifiOnly: true,         // only download the offline batch on Wi-Fi
+  autoRefresh: true,      // get a fresh offline batch when the app opens on Wi-Fi
+  saveVideos: 15,
+  saveImages: 50,
+  lastSavedAt: 0,
+};
+
+export async function loadSettings() {
+  try {
+    const raw = await AsyncStorage.getItem(KEY);
+    return { ...DEFAULT_SETTINGS, ...(raw ? JSON.parse(raw) : {}) };
+  } catch (e) {
+    return { ...DEFAULT_SETTINGS };
+  }
 }
 
-export async function saveApiKey(value) {
-  const v = (value || '').trim();
-  if (v) await AsyncStorage.setItem(KEY_API, v);
-  else await AsyncStorage.removeItem(KEY_API);
-  return v;
-}
-
-export async function loadMuted() {
-  return (await AsyncStorage.getItem(KEY_MUTED)) === '1';
-}
-
-export async function saveMuted(muted) {
-  await AsyncStorage.setItem(KEY_MUTED, muted ? '1' : '0');
+export async function saveSettings(s) {
+  await AsyncStorage.setItem(KEY, JSON.stringify(s));
 }

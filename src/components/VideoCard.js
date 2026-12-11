@@ -5,6 +5,9 @@ import { useVideoPlayer, VideoView } from 'expo-video';
 import { useEvent } from 'expo';
 import { Ionicons } from '@expo/vector-icons';
 import Attribution from './Attribution';
+import { HEADERS } from '../api/commons';
+
+const src = (uri) => (/^https?:/.test(uri || '') ? { uri, headers: HEADERS } : { uri });
 import { colors } from '../theme';
 
 // One full-screen video page. The player only exists for the current page and
@@ -13,7 +16,7 @@ export default function VideoCard({ item, width, height, isActive, isNear, muted
   return (
     <View style={{ width, height, backgroundColor: colors.bg }}>
       {item.thumb ? (
-        <Image source={{ uri: item.thumb }} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
+        <Image source={src(item.thumb)} style={StyleSheet.absoluteFill} contentFit="cover" transition={150} />
       ) : null}
       {isNear ? <Player uri={item.uri} isActive={isActive} muted={muted} /> : null}
       <Attribution item={item} bottomInset={bottomInset} />
@@ -26,7 +29,7 @@ export default function VideoCard({ item, width, height, isActive, isNear, muted
 
 function Player({ uri, isActive, muted }) {
   const [paused, setPaused] = useState(false);
-  const player = useVideoPlayer(uri, (p) => {
+  const player = useVideoPlayer(src(uri), (p) => {
     p.loop = true;
     p.muted = muted;
     p.timeUpdateEventInterval = 0.25;
