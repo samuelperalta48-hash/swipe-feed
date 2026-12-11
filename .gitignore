@@ -1,8 +1,5 @@
-node_modules/
-.expo/
-dist/
-android/
-ios/
+.gradle/
+build/
+app/build/
+local.properties
 *.apk
-npm-debug.*
-.DS_Store

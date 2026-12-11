@@ -1,50 +1,62 @@
-name: Build Swipe Feed APK
+name: Build APK
+
 on:
   push:
     branches: [main]
   workflow_dispatch:
+
 permissions:
   contents: write
+
+concurrency:
+  group: build
+  cancel-in-progress: true
+
 jobs:
-  build:
+  apk:
     runs-on: ubuntu-latest
-    env:
-      VERSION_CODE: ${{ github.run_number }}
-      VERSION_NAME: 1.0.${{ github.run_number }}
-      EXPO_NO_TELEMETRY: 1
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: '22'
-          cache: npm
+
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - name: Install packages
-        run: npm ci
-      - name: Check Wikimedia Commons service
-        run: node scripts/smoke-commons.mjs
-      - name: Generate Android project (expo prebuild)
-        run: npx expo prebuild --platform android --no-install
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
       - name: Build release APK
-        working-directory: android
-        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
-      - name: Check signing and permissions
+        env:
+          VERSION_CODE: ${{ github.run_number }}
         run: |
-          APK=android/app/build/outputs/apk/release/app-release.apk
-          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
-          $BT/apksigner verify --print-certs "$APK" | head -5
-          $BT/aapt dump permissions "$APK"
-      - name: Publish install file and source
+          VC=$((VERSION_CODE + 10))
+          echo "VC=$VC" >> "$GITHUB_ENV"
+          VERSION_CODE=$VC gradle :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Check the APK
+        run: |
+          APK=app/build/outputs/apk/release/app-release.apk
+          BT=$(ls -d "$ANDROID_HOME"/build-tools/* | sort -V | tail -1)
+          "$BT/apksigner" verify --print-certs "$APK" | head -5
+          "$BT/aapt2" dump badging "$APK" | head -3
+          cp "$APK" SwipeFeed.apk
+          git archive --format=zip -o SwipeFeed-source.zip HEAD
+          ls -l SwipeFeed.apk
+          echo "SIZE=$(stat -c %s SwipeFeed.apk)" >> "$GITHUB_ENV"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: SwipeFeed
+          path: SwipeFeed.apk
+
+      - name: Publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          cp android/app/build/outputs/apk/release/app-release.apk SwipeFeed.apk
-          git archive --format=zip --prefix=swipe-feed/ -o SwipeFeed-source.zip HEAD
-          TAG="build-${GITHUB_RUN_NUMBER}"
-          gh release create "$TAG" SwipeFeed.apk SwipeFeed-source.zip \
-            --title "Swipe Feed (build ${GITHUB_RUN_NUMBER})" \
-            --notes "On your phone, download SwipeFeed.apk and open it to install. SwipeFeed-source.zip is the full project." \
-            --latest
+          MB=$(awk "BEGIN{printf \"%.1f\", $SIZE/1048576}")
+          gh release create "v2.0.$VC" SwipeFeed.apk SwipeFeed-source.zip \
+            --title "Swipe Feed 2.0.$VC" \
+            --notes "Native Android build. APK size: ${MB} MB. Download SwipeFeed.apk on your phone and open it to install."
