@@ -1,0 +1,48 @@
+name: Build Swipe Feed APK
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    env:
+      VERSION_CODE: ${{ github.run_number }}
+      VERSION_NAME: 1.0.${{ github.run_number }}
+      EXPO_NO_TELEMETRY: 1
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install packages
+        run: npm ci
+      - name: Generate Android project (expo prebuild)
+        run: npx expo prebuild --platform android --no-install
+      - name: Build release APK
+        working-directory: android
+        run: ./gradlew assembleRelease --no-daemon -PreactNativeArchitectures=arm64-v8a,armeabi-v7a,x86_64
+      - name: Check signing and permissions
+        run: |
+          APK=android/app/build/outputs/apk/release/app-release.apk
+          BT=$(ls -d $ANDROID_HOME/build-tools/* | sort -V | tail -1)
+          $BT/apksigner verify --print-certs "$APK" | head -5
+          $BT/aapt dump permissions "$APK"
+      - name: Publish install file and source
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cp android/app/build/outputs/apk/release/app-release.apk SwipeFeed.apk
+          git archive --format=zip --prefix=swipe-feed/ -o SwipeFeed-source.zip HEAD
+          TAG="build-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" SwipeFeed.apk SwipeFeed-source.zip \
+            --title "Swipe Feed (build ${GITHUB_RUN_NUMBER})" \
+            --notes "On your phone, download SwipeFeed.apk and open it to install. SwipeFeed-source.zip is the full project." \
+            --latest
